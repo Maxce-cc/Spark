@@ -64,7 +64,7 @@
 
     if (!self.floatingBtn) {
         self.floatingBtn = [[SparkFloatingButton alloc] init];
-        __weak typeof(self) weakSelf = self;
+        __weak SparkRuntimeController *weakSelf = self;
         self.floatingBtn.onTap = ^{
             [weakSelf toggleMenu];
         };
@@ -91,7 +91,7 @@
         self.menuWindow.backgroundColor = [UIColor clearColor];
 
         SparkOverlayVC *vc = [SparkOverlayVC new];
-        __weak typeof(self) weakSelf = self;
+        __weak SparkRuntimeController *weakSelf = self;
         vc.onClose = ^{
             [weakSelf toggleMenu];
         };

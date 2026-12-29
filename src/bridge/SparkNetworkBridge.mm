@@ -72,7 +72,10 @@
     size_t len = 0;
 
     if ([alg isEqualToString:@"md5"]) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
         CC_MD5(data.bytes, (CC_LONG)data.length, digest);
+#pragma clang diagnostic pop
         len = CC_MD5_DIGEST_LENGTH;
     } else if ([alg isEqualToString:@"sha1"]) {
         CC_SHA1(data.bytes, (CC_LONG)data.length, digest);
@@ -118,7 +121,7 @@
 
 + (NSData *)randomBytes:(NSUInteger)count {
     NSMutableData *data = [NSMutableData dataWithLength:count];
-    SecRandomCopyBytes(kSecRandomDefault, count, data.mutableBytes);
+    (void)SecRandomCopyBytes(kSecRandomDefault, count, data.mutableBytes);
     return data;
 }
 
