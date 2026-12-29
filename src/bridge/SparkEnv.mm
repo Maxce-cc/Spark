@@ -51,11 +51,11 @@ inline std::string arg_str(void *L, int idx) {
 }
 
 inline NSString *sandbox_path(const std::string &rel) {
-    NSString *base = [[SparkFS shared] workspaceDirectory];
     NSString *r = [NSString stringWithUTF8String:rel.c_str()];
     if (!r) r = @"";
-    r = [r stringByReplacingOccurrencesOfString:@".." withString:@""];
-    return [base stringByAppendingPathComponent:r];
+    NSString *resolved = [[SparkFS shared] resolveWorkspacePath:r];
+    if (resolved) return resolved;
+    return [[SparkFS shared] workspacePath];
 }
 
 // --- Identity & Executor ---
