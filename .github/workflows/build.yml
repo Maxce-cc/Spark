@@ -34,64 +34,34 @@ jobs:
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
           echo "Using SDK: $SDK_PATH"
 
-      - name: Compile Spark.dylib & Spark.app (arm64 iOS)
+      - name: Compile Spark.dylib (arm64 iOS)
         run: |
-          mkdir -p build/obj build/Spark.app
+          mkdir -p build/obj
           TARGET="arm64-apple-ios14.0"
           FLAGS="-target $TARGET -isysroot $SDK_PATH -fobjc-arc -fobjc-runtime=ios-14.0 -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -Isrc/core -Isrc/bridge -Isrc/ui"
 
-          SHARED_OBJS=""
-          for f in $(find src/core src/bridge src/ui -name '*.mm' -o -name '*.cpp'); do
+          OBJS=""
+          for f in $(find src -name '*.mm' -o -name '*.cpp'); do
             obj="build/obj/$(basename "$f").o"
             echo "Compiling $f -> $obj"
             clang++ $FLAGS -c "$f" -o "$obj"
-            SHARED_OBJS="$SHARED_OBJS $obj"
+            OBJS="$OBJS $obj"
           done
 
-          clang++ $FLAGS -c src/SparkEntry.mm -o build/obj/SparkEntry.mm.o
-          clang++ $FLAGS -c src/standalone/SparkAppMain.mm -o build/obj/SparkAppMain.mm.o
-
-          FRAMEWORKS="-framework Foundation -framework UIKit -framework CoreGraphics -framework QuartzCore -framework Security -framework WebKit"
-
-          # 1. Build Spark.dylib (for Roblox.ipa injection)
           clang++ -target $TARGET -isysroot "$SDK_PATH" -fuse-ld=lld \
-            -dynamiclib -Wl,-install_name,@executable_path/Frameworks/Spark.dylib -Wl,-dead_strip \
-            $FRAMEWORKS $SHARED_OBJS build/obj/SparkEntry.mm.o -o build/Spark.dylib
+            -dynamiclib \
+            -Wl,-install_name,@executable_path/Frameworks/Spark.dylib \
+            -Wl,-dead_strip \
+            -framework Foundation \
+            -framework UIKit \
+            -framework CoreGraphics \
+            -framework QuartzCore \
+            -framework Security \
+            -framework WebKit \
+            $OBJS -o build/Spark.dylib
 
-          # 2. Build standalone Spark.app + Spark-standalone.ipa
-          clang++ -target $TARGET -isysroot "$SDK_PATH" -fuse-ld=lld \
-            -Wl,-dead_strip $FRAMEWORKS $SHARED_OBJS build/obj/SparkAppMain.mm.o -o build/Spark.app/Spark
-
-          cat > build/Spark.app/Info.plist << 'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleDisplayName</key><string>Spark</string>
-            <key>CFBundleExecutable</key><string>Spark</string>
-            <key>CFBundleIdentifier</key><string>dev.spark.ios</string>
-            <key>CFBundleName</key><string>Spark</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>1.0.0</string>
-            <key>CFBundleVersion</key><string>1</string>
-            <key>LSRequiresIPhoneOS</key><true/>
-            <key>MinimumOSVersion</key><string>14.0</string>
-            <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
-            <key>UISupportedInterfaceOrientations</key>
-            <array>
-              <string>UIInterfaceOrientationLandscapeLeft</string>
-              <string>UIInterfaceOrientationLandscapeRight</string>
-            </array>
-          </dict>
-          </plist>
-          EOF
-
-          mkdir -p build/Payload
-          cp -r build/Spark.app build/Payload/Spark.app
-          (cd build && zip -qry Spark-standalone.ipa Payload)
-
-          file build/Spark.dylib build/Spark.app/Spark
-          ls -lh build/Spark.dylib build/Spark-standalone.ipa
+          file build/Spark.dylib
+          ls -lh build/Spark.dylib
 
       - name: Optional IPA Injection
         if: ${{ github.event.inputs.ipa_url != '' }}
@@ -100,13 +70,11 @@ jobs:
           curl -L "${{ github.event.inputs.ipa_url }}" -o build/input.ipa
           ./scripts/inject_ipa.sh build/input.ipa build/Spark.dylib build/Spark-unsigned.ipa
 
-      - name: Upload Spark artifacts
+      - name: Upload Spark.dylib artifact
         uses: actions/upload-artifact@v4
         with:
           name: Spark-iOS-arm64
           path: |
             build/Spark.dylib
-            build/Spark.app
-            build/Spark-standalone.ipa
             build/Spark-unsigned.ipa
           if-no-files-found: warn
