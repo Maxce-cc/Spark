@@ -1,0 +1,72 @@
+name: Build Spark iOS
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: 'Optional direct URL to decrypted Roblox.ipa for automatic Spark.dylib injection'
+        required: false
+        default: ''
+
+jobs:
+  build-spark-dylib:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Compile Spark.dylib (arm64 iOS)
+        run: |
+          mkdir -p build/obj
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          CLANG=$(xcrun --sdk iphoneos --find clang++)
+
+          FLAGS="-arch arm64 -isysroot $SDK_PATH -miphoneos-version-min=14.0 -fobjc-arc -fmodules -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -Isrc/core -Isrc/bridge -Isrc/ui"
+
+          OBJS=""
+          for f in $(find src -name '*.mm' -o -name '*.cpp'); do
+            obj="build/obj/$(basename "$f").o"
+            echo "Compiling $f -> $obj"
+            $CLANG $FLAGS -c "$f" -o "$obj"
+            OBJS="$OBJS $obj"
+          done
+
+          $CLANG -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 \
+            -dynamiclib -install_name "@executable_path/Frameworks/Spark.dylib" \
+            -Wl,-dead_strip \
+            -framework Foundation \
+            -framework UIKit \
+            -framework CoreGraphics \
+            -framework QuartzCore \
+            -framework Security \
+            -framework WebKit \
+            $OBJS -o build/Spark.dylib
+
+          ldid -S build/Spark.dylib || codesign -f -s - build/Spark.dylib || true
+          file build/Spark.dylib
+          ls -lh build/Spark.dylib
+
+      - name: Optional IPA Injection
+        if: ${{ github.event.inputs.ipa_url != '' }}
+        run: |
+          chmod +x scripts/inject_ipa.sh
+          curl -L "${{ github.event.inputs.ipa_url }}" -o build/input.ipa
+          ./scripts/inject_ipa.sh build/input.ipa build/Spark.dylib build/Spark-unsigned.ipa
+
+      - name: Upload Spark.dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spark-iOS-arm64
+          path: |
+            build/Spark.dylib
+            build/Spark-unsigned.ipa
+          if-no-files-found: warn
