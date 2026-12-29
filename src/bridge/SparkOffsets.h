@@ -5,14 +5,12 @@
 
 namespace spark::offsets {
 
-// Reference DataModel / VisualEngine / TaskScheduler offsets (from 0.751.0.7511608 arm64).
-// NOTE: Static binary addresses (Pointer, *_addr) below are macOS-specific unless updated for your iOS Roblox.ipa Mach-O.
+// Reference DataModel / VisualEngine / TaskScheduler offsets (iOS 2.751.1587 RobloxLib arm64).
 struct TargetOffsets {
     // --- TaskScheduler ---
-    // FILL (iOS Mach-O): macOS 0.751.0.7511608 = 0x7436D08
-    std::optional<uintptr_t> task_scheduler_ptr;
-    uintptr_t scheduler_job_start = 0xD0;
-    uintptr_t scheduler_job_end = 0xD8;
+    std::optional<uintptr_t> task_scheduler_ptr = 0x68c5820;
+    uintptr_t scheduler_job_start = 0xC8;
+    uintptr_t scheduler_job_end = 0xD0;
     uintptr_t scheduler_job_name = 0x18;
 
     // --- VisualEngine & DataModel ---
@@ -22,18 +20,16 @@ struct TargetOffsets {
     uintptr_t fake_datamodel_real = 0x1F8;
     uintptr_t visual_engine_viewmatrix = 0x1E0;
 
-    // --- Luau VM / ScriptContext (needed for Luau execution & sUNC) ---
-    // FILL: WaitingHybridScriptsJob -> ScriptContext offset
-    std::optional<uintptr_t> job_script_context_offset;
-    // FILL: ScriptContext -> Global lua_State* offset
-    std::optional<uintptr_t> script_context_lua_state_offset;
-    // FILL (iOS Mach-O): luau_load(lua_State*, chunkname, data, size, env)
-    std::optional<uintptr_t> luau_load_addr;
-    // FILL (iOS Mach-O): task_defer(lua_State*)
-    std::optional<uintptr_t> task_defer_addr;
-    // FILL: ExtraSpace identity & capabilities
-    std::optional<uintptr_t> extraspace_identity_offset;
-    std::optional<uintptr_t> extraspace_capabilities_offset;
+    // --- Luau VM / ScriptContext (iOS 2.751.1587 RobloxLib arm64) ---
+    std::optional<uintptr_t> job_script_context_offset = 0x1b0;
+    std::optional<uintptr_t> script_context_lua_state_offset = 0x278; // EOR-encoded (lo/hi ^ (uint32_t)ptr_addr)
+    std::optional<uintptr_t> luau_load_addr = 0x20dfeb8;
+    std::optional<uintptr_t> task_defer_addr = 0x24b03bc;
+    std::optional<uintptr_t> lua_newthread_addr = 0x20bcb38;
+    std::optional<uintptr_t> lua_sandboxthread_addr = 0x2517c98;
+    std::optional<uintptr_t> lua_settop_addr = 0x20bcc58;
+    std::optional<uintptr_t> extraspace_identity_offset = 0x30;
+    std::optional<uintptr_t> extraspace_capabilities_offset = 0x80;
 
     bool is_ready_for_execution() const {
         return task_scheduler_ptr.has_value()

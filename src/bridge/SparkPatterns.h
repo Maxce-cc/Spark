@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
@@ -14,9 +15,22 @@ struct Sig {
     std::size_t size;
 };
 
-// ARM64 Mach-O __TEXT,__text scanner (from Z4 0.751.0.7511605 patterns)
+inline uint32_t find_roblox_image_index() {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; ++i) {
+        const char *name = _dyld_get_image_name(i);
+        if (!name) continue;
+        std::size_t len = std::strlen(name);
+        if (len >= 10 && std::strcmp(name + len - 10, "/RobloxLib") == 0) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+// ARM64 Mach-O __TEXT,__text scanner (targets RobloxLib.framework/RobloxLib)
 inline std::optional<uintptr_t> find_in_text(const Sig& s) {
-    const struct mach_header_64 *hdr = reinterpret_cast<const struct mach_header_64 *>(_dyld_get_image_header(0));
+    const struct mach_header_64 *hdr = reinterpret_cast<const struct mach_header_64 *>(_dyld_get_image_header(find_roblox_image_index()));
     if (!hdr) return std::nullopt;
 
     unsigned long text_size = 0;

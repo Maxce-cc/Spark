@@ -27,20 +27,28 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld llvm unzip zip curl git python3
 
-      - name: Fetch iPhoneOS SDK
+      - name: Fetch iPhoneOS SDK & Luau
         run: |
           git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
           SDK_PATH=$(ls -d /tmp/sdks/iPhoneOS*.sdk | sort -V | tail -n 1)
           echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
           echo "Using SDK: $SDK_PATH"
+          git clone --depth 1 https://github.com/luau-lang/luau.git /tmp/luau
 
       - name: Compile Spark.dylib (arm64 iOS)
         run: |
           mkdir -p build/obj
           TARGET="arm64-apple-ios14.0"
-          FLAGS="-target $TARGET -isysroot $SDK_PATH -fobjc-arc -fobjc-runtime=ios-14.0 -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -Isrc/core -Isrc/bridge -Isrc/ui"
+          FLAGS="-target $TARGET -isysroot $SDK_PATH -fobjc-arc -fobjc-runtime=ios-14.0 -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -Isrc/core -Isrc/bridge -Isrc/ui -I/tmp/luau/Common/include -I/tmp/luau/Ast/include -I/tmp/luau/Compiler/include"
+          LUAU_FLAGS="-target $TARGET -isysroot $SDK_PATH -std=c++17 -O2 -I/tmp/luau/Common/include -I/tmp/luau/Ast/include -I/tmp/luau/Compiler/include"
 
           OBJS=""
+          for f in $(find /tmp/luau/Ast/src /tmp/luau/Compiler/src -name '*.cpp'); do
+            obj="build/obj/luau_$(basename "$f").o"
+            clang++ $LUAU_FLAGS -c "$f" -o "$obj"
+            OBJS="$OBJS $obj"
+          done
+
           for f in $(find src -name '*.mm' -o -name '*.cpp'); do
             obj="build/obj/$(basename "$f").o"
             echo "Compiling $f -> $obj"
@@ -64,10 +72,13 @@ jobs:
           ls -lh build/Spark.dylib
 
       - name: Optional IPA Injection
-        if: ${{ github.event.inputs.ipa_url != '' }}
         run: |
           chmod +x scripts/inject_ipa.sh
-          curl -L "${{ github.event.inputs.ipa_url }}" -o build/input.ipa
+          IPA_URL="${{ github.event.inputs.ipa_url }}"
+          if [ -z "$IPA_URL" ]; then
+            IPA_URL="https://github.com/Roblox-DeployHistory-Updates/ios-runner/releases/download/com.roblox.robloxmobile-431946152-897763273/com.roblox.robloxmobile-2.751.1587.ipa"
+          fi
+          curl -L "$IPA_URL" -o build/input.ipa
           ./scripts/inject_ipa.sh build/input.ipa build/Spark.dylib build/Spark-unsigned.ipa
 
       - name: Upload Spark.dylib artifact
