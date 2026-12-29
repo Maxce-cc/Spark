@@ -43,7 +43,7 @@ jobs:
           LUAU_FLAGS="-target $TARGET -isysroot $SDK_PATH -std=c++17 -O2 -I/tmp/luau/Common/include -I/tmp/luau/Ast/include -I/tmp/luau/Bytecode/include -I/tmp/luau/Compiler/include"
 
           OBJS=""
-          for f in $(find /tmp/luau/Ast/src /tmp/luau/Bytecode/src /tmp/luau/Compiler/src -name '*.cpp'); do
+          for f in $(find /tmp/luau/Common/src /tmp/luau/Ast/src /tmp/luau/Bytecode/src /tmp/luau/Compiler/src -name '*.cpp'); do
             obj="build/obj/luau_$(basename "$f").o"
             clang++ $LUAU_FLAGS -c "$f" -o "$obj"
             OBJS="$OBJS $obj"
