@@ -49,6 +49,10 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [self prepareForShow];
+}
+
+- (void)prepareForShow {
     self.dimBackdrop.alpha = 0.0;
     self.mainCard.alpha = 0.0;
     self.mainCard.transform = CGAffineTransformMakeScale(0.97, 0.97);

@@ -7,6 +7,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, copy, nullable) void (^onClose)(void);
 
+- (void)prepareForShow;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -109,6 +109,9 @@
     self.floatingBtn.hidden = YES;
     self.menuWindow.hidden = NO;
     [self.menuWindow makeKeyAndVisible];
+    if ([self.menuWindow.rootViewController isKindOfClass:[SparkOverlayVC class]]) {
+        [(SparkOverlayVC *)self.menuWindow.rootViewController prepareForShow];
+    }
 }
 
 @end
