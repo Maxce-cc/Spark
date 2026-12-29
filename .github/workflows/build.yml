@@ -14,34 +14,43 @@ on:
 
 jobs:
   build-spark-dylib:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
+    concurrency:
+      group: build-spark-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Install Clang, LLD & Tools
         run: |
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-          xcrun --sdk iphoneos --show-sdk-path
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm unzip zip curl git python3
+
+      - name: Fetch iPhoneOS SDK
+        run: |
+          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          SDK_PATH=$(ls -d /tmp/sdks/iPhoneOS*.sdk | sort -V | tail -n 1)
+          echo "SDK_PATH=$SDK_PATH" >> $GITHUB_ENV
+          echo "Using SDK: $SDK_PATH"
 
       - name: Compile Spark.dylib (arm64 iOS)
         run: |
           mkdir -p build/obj
-          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
-          CLANG=$(xcrun --sdk iphoneos --find clang++)
-
-          FLAGS="-arch arm64 -isysroot $SDK_PATH -miphoneos-version-min=14.0 -fobjc-arc -fmodules -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -Isrc/core -Isrc/bridge -Isrc/ui"
+          TARGET="arm64-apple-ios14.0"
+          FLAGS="-target $TARGET -isysroot $SDK_PATH -fobjc-arc -fobjc-runtime=ios-14.0 -std=c++20 -O2 -Wall -Wextra -Wno-unused-parameter -Isrc -Isrc/core -Isrc/bridge -Isrc/ui"
 
           OBJS=""
           for f in $(find src -name '*.mm' -o -name '*.cpp'); do
             obj="build/obj/$(basename "$f").o"
             echo "Compiling $f -> $obj"
-            $CLANG $FLAGS -c "$f" -o "$obj"
+            clang++ $FLAGS -c "$f" -o "$obj"
             OBJS="$OBJS $obj"
           done
 
-          $CLANG -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 \
-            -dynamiclib -install_name "@executable_path/Frameworks/Spark.dylib" \
+          clang++ -target $TARGET -isysroot "$SDK_PATH" -fuse-ld=lld \
+            -dynamiclib \
+            -Wl,-install_name,@executable_path/Frameworks/Spark.dylib \
             -Wl,-dead_strip \
             -framework Foundation \
             -framework UIKit \
@@ -51,7 +60,6 @@ jobs:
             -framework WebKit \
             $OBJS -o build/Spark.dylib
 
-          ldid -S build/Spark.dylib || codesign -f -s - build/Spark.dylib || true
           file build/Spark.dylib
           ls -lh build/Spark.dylib
 

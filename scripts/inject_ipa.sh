@@ -22,7 +22,11 @@ if [ -z "$APP_DIR" ]; then
   exit 1
 fi
 
-BIN_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_DIR/Info.plist")
+if [ -x /usr/libexec/PlistBuddy ]; then
+  BIN_NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_DIR/Info.plist")
+else
+  BIN_NAME=$(python3 -c "import plistlib; print(plistlib.load(open('$APP_DIR/Info.plist', 'rb'))['CFBundleExecutable'])")
+fi
 BIN_PATH="$APP_DIR/$BIN_NAME"
 
 echo "[*] Copying Spark.dylib into Frameworks/..."
@@ -32,7 +36,7 @@ cp "$DYLIB_PATH" "$APP_DIR/Frameworks/Spark.dylib"
 echo "[*] Building insert_dylib if needed..."
 if ! command -v insert_dylib >/dev/null 2>&1; then
   git clone --depth 1 https://github.com/tyilo/insert_dylib.git "$WORK_DIR/insert_dylib"
-  clang -O2 "$WORK_DIR/insert_dylib/insert_dylib/main.c" -o "$WORK_DIR/insert_dylib_bin"
+  cc -O2 "$WORK_DIR/insert_dylib/insert_dylib/main.c" -o "$WORK_DIR/insert_dylib_bin"
   INSERT_BIN="$WORK_DIR/insert_dylib_bin"
 else
   INSERT_BIN="$(command -v insert_dylib)"
@@ -44,8 +48,18 @@ mv "$BIN_PATH.patched" "$BIN_PATH"
 chmod +x "$BIN_PATH"
 
 echo "[*] Updating CFBundleDisplayName -> Spark..."
-/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Spark" "$APP_DIR/Info.plist" || \
-  /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Spark" "$APP_DIR/Info.plist"
+if [ -x /usr/libexec/PlistBuddy ]; then
+  /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Spark" "$APP_DIR/Info.plist" || \
+    /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Spark" "$APP_DIR/Info.plist"
+else
+  python3 -c "
+import plistlib
+p = '$APP_DIR/Info.plist'
+d = plistlib.load(open(p, 'rb'))
+d['CFBundleDisplayName'] = 'Spark'
+plistlib.dump(d, open(p, 'wb'))
+"
+fi
 
 echo "[*] Repackaging unsigned IPA -> $OUTPUT_IPA..."
 (cd "$WORK_DIR/extracted" && zip -qry "$OLDPWD/$OUTPUT_IPA" Payload)
