@@ -389,7 +389,7 @@
         b.layer.borderWidth = 1.0;
         b.layer.borderColor = [t hairlineInput].CGColor;
         b.contentEdgeInsets = UIEdgeInsetsMake(4, 10, 4, 10);
-        b.titleLabel.font = [t monoFont:11.5];
+        b.titleLabel.font = [t monoFont:11.5 weight:UIFontWeightMedium];
         [b setTitle:sym forState:UIControlStateNormal];
         [b setTitleColor:[t textBright] forState:UIControlStateNormal];
         [b addTarget:self action:@selector(insertSnippet:) forControlEvents:UIControlEventTouchUpInside];
