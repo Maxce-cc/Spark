@@ -15,7 +15,7 @@
 @property (nonatomic, strong) UIStackView *tabStrip;
 @property (nonatomic, strong) UIButton *executeBtn;
 @property (nonatomic, strong) UIButton *saveBtn;
-@property (nonatomic, strong) UIButton *copyBtn;
+@property (nonatomic, strong) UIButton *clipboardBtn;
 @property (nonatomic, strong) UIButton *clearBtn;
 @property (nonatomic, strong) UITextView *codeView;
 
@@ -92,7 +92,7 @@
     [toolbar addSubview:self.tabStrip];
 
     self.saveBtn = [self makeSecButton:@"Save" action:@selector(saveTapped)];
-    self.copyBtn = [self makeSecButton:@"Copy" action:@selector(copyTapped)];
+    self.clipboardBtn = [self makeSecButton:@"Copy" action:@selector(copyTapped)];
     self.clearBtn = [self makeSecButton:@"Clear" action:@selector(clearTapped)];
 
     self.executeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -104,7 +104,7 @@
     [self.executeBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     [self.executeBtn addTarget:self action:@selector(executeTapped) forControlEvents:UIControlEventTouchUpInside];
 
-    UIStackView *btnRow = [[UIStackView alloc] initWithArrangedSubviews:@[self.saveBtn, self.copyBtn, self.clearBtn, self.executeBtn]];
+    UIStackView *btnRow = [[UIStackView alloc] initWithArrangedSubviews:@[self.saveBtn, self.clipboardBtn, self.clearBtn, self.executeBtn]];
     btnRow.translatesAutoresizingMaskIntoConstraints = NO;
     btnRow.axis = UILayoutConstraintAxisHorizontal;
     btnRow.spacing = 6.0;
@@ -353,7 +353,7 @@
     self.codeView.layer.borderColor = [t hairlineInput].CGColor;
     self.executeBtn.backgroundColor = [t accent];
 
-    for (UIButton *b in @[self.saveBtn, self.copyBtn, self.clearBtn]) {
+    for (UIButton *b in @[self.saveBtn, self.clipboardBtn, self.clearBtn]) {
         b.backgroundColor = [t bgSurface];
         b.layer.borderColor = [t hairlineInput].CGColor;
         [b setTitleColor:[t textBright] forState:UIControlStateNormal];
