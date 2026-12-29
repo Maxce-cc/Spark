@@ -9,8 +9,8 @@ namespace spark::offsets {
 struct TargetOffsets {
     // --- TaskScheduler ---
     std::optional<uintptr_t> task_scheduler_ptr = 0x68c5820;
-    uintptr_t scheduler_job_start = 0xC8;
-    uintptr_t scheduler_job_end = 0xD0;
+    uintptr_t scheduler_job_start = 0xD0;
+    uintptr_t scheduler_job_end = 0xD8;
     uintptr_t scheduler_job_name = 0x18;
 
     // --- VisualEngine & DataModel ---

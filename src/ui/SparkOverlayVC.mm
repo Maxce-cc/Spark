@@ -5,11 +5,14 @@
 
 @interface SparkOverlayVC ()
 @property (nonatomic, strong) UIView *dimBackdrop;
-@property (nonatomic, strong) UIView *navPillBar;
-@property (nonatomic, strong) UIView *navActivePill;
 @property (nonatomic, strong) UIView *mainCard;
+@property (nonatomic, strong) UIView *headerBar;
+@property (nonatomic, strong) UIView *headerHairline;
+@property (nonatomic, strong) UIView *segTrack;
+@property (nonatomic, strong) UIView *navActivePill;
 @property (nonatomic, strong) UIView *contentContainer;
 @property (nonatomic, strong) UILabel *toastLabel;
+@property (nonatomic, strong) NSLayoutConstraint *mainCardBottomConstraint;
 
 @property (nonatomic, strong) NSArray<UIButton *> *navButtons;
 @property (nonatomic, assign) SparkTabIndex currentTab;
@@ -32,27 +35,73 @@
     self.dimBackdrop.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.45];
     [self.view addSubview:self.dimBackdrop];
 
-    [self buildNavPillBar];
     [self buildMainCard];
     [self buildTabs];
     [self buildToast];
 
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshTheme) name:@"SparkThemeDidChangeNotification" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillChange:) name:UIKeyboardWillChangeFrameNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboardWillHide:) name:UIKeyboardWillHideNotification object:nil];
     [self refreshTheme];
     [self switchToTab:SparkTabHome];
 }
 
-- (void)buildNavPillBar {
-    self.navPillBar = [[UIView alloc] init];
-    self.navPillBar.translatesAutoresizingMaskIntoConstraints = NO;
-    self.navPillBar.layer.cornerRadius = 18.0;
-    self.navPillBar.layer.borderWidth = 1.0;
-    [self.view addSubview:self.navPillBar];
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    self.dimBackdrop.alpha = 0.0;
+    self.mainCard.alpha = 0.0;
+    self.mainCard.transform = CGAffineTransformMakeScale(0.97, 0.97);
+    [UIView animateWithDuration:0.20 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        self.dimBackdrop.alpha = 1.0;
+        self.mainCard.alpha = 1.0;
+        self.mainCard.transform = CGAffineTransformIdentity;
+    } completion:nil];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)buildMainCard {
+    self.mainCard = [[UIView alloc] init];
+    self.mainCard.translatesAutoresizingMaskIntoConstraints = NO;
+    self.mainCard.layer.cornerRadius = [SparkTheme windowRadius];
+    self.mainCard.layer.borderWidth = 1.0;
+    self.mainCard.clipsToBounds = YES;
+    [self.view addSubview:self.mainCard];
+
+    self.headerBar = [[UIView alloc] init];
+    self.headerBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.mainCard addSubview:self.headerBar];
+
+    self.headerHairline = [[UIView alloc] init];
+    self.headerHairline.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.headerBar addSubview:self.headerHairline];
+
+    UILabel *brandStar = [[UILabel alloc] init];
+    brandStar.translatesAutoresizingMaskIntoConstraints = NO;
+    brandStar.text = @"✦";
+    brandStar.font = [[SparkTheme shared] uiFont:14.0 weight:UIFontWeightBold];
+    brandStar.textColor = [[SparkTheme shared] accent];
+    [self.headerBar addSubview:brandStar];
+
+    UILabel *brandTitle = [[UILabel alloc] init];
+    brandTitle.translatesAutoresizingMaskIntoConstraints = NO;
+    brandTitle.text = @"Spark";
+    brandTitle.font = [[SparkTheme shared] uiFont:13.5 weight:UIFontWeightSemibold];
+    brandTitle.textColor = [[SparkTheme shared] textBright];
+    [self.headerBar addSubview:brandTitle];
+
+    self.segTrack = [[UIView alloc] init];
+    self.segTrack.translatesAutoresizingMaskIntoConstraints = NO;
+    self.segTrack.layer.cornerRadius = [SparkTheme controlRadius];
+    self.segTrack.layer.borderWidth = 1.0;
+    [self.headerBar addSubview:self.segTrack];
 
     self.navActivePill = [[UIView alloc] init];
-    self.navActivePill.layer.cornerRadius = 14.0;
+    self.navActivePill.layer.cornerRadius = [SparkTheme controlRadius] - 2.0;
     self.navActivePill.layer.borderWidth = 1.0;
-    [self.navPillBar addSubview:self.navActivePill];
+    [self.segTrack addSubview:self.navActivePill];
 
     NSArray<NSDictionary *> *items = @[
         @{@"title": @"Home", @"icon": @"house"},
@@ -65,18 +114,18 @@
     UIStackView *stack = [[UIStackView alloc] init];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisHorizontal;
-    stack.spacing = 4.0;
+    stack.spacing = 2.0;
     stack.alignment = UIStackViewAlignmentCenter;
-    [self.navPillBar addSubview:stack];
+    [self.segTrack addSubview:stack];
 
     NSMutableArray<UIButton *> *btns = [NSMutableArray array];
     for (NSInteger i = 0; i < (NSInteger)items.count; i++) {
         UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
         btn.tag = i;
-        btn.contentEdgeInsets = UIEdgeInsetsMake(6, 11, 6, 11);
-        btn.titleLabel.font = [[SparkTheme shared] uiFont:12.0 weight:UIFontWeightMedium];
+        btn.contentEdgeInsets = UIEdgeInsetsMake(5, 10, 5, 10);
+        btn.titleLabel.font = [[SparkTheme shared] uiFont:11.5 weight:UIFontWeightMedium];
         [btn setTitle:[NSString stringWithFormat:@" %@", items[i][@"title"]] forState:UIControlStateNormal];
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightMedium];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:11.5 weight:UIImageSymbolWeightMedium];
         UIImage *img = [UIImage systemImageNamed:items[i][@"icon"] withConfiguration:cfg];
         [btn setImage:img forState:UIControlStateNormal];
         [btn addTarget:self action:@selector(navTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -86,44 +135,56 @@
     self.navButtons = btns;
 
     UIButton *closeBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    closeBtn.contentEdgeInsets = UIEdgeInsetsMake(6, 10, 6, 10);
+    closeBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    closeBtn.layer.cornerRadius = [SparkTheme controlRadius];
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIImageSymbolWeightSemibold];
     [closeBtn setImage:[UIImage systemImageNamed:@"xmark" withConfiguration:cfg] forState:UIControlStateNormal];
-    closeBtn.tintColor = [[SparkTheme shared] textSecondary];
+    closeBtn.tintColor = [[SparkTheme shared] textDesc];
     [closeBtn addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
-    [stack addArrangedSubview:closeBtn];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [self.navPillBar.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8],
-        [self.navPillBar.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [self.navPillBar.heightAnchor constraintEqualToConstant:36],
-
-        [stack.leadingAnchor constraintEqualToAnchor:self.navPillBar.leadingAnchor constant:6],
-        [stack.trailingAnchor constraintEqualToAnchor:self.navPillBar.trailingAnchor constant:-6],
-        [stack.topAnchor constraintEqualToAnchor:self.navPillBar.topAnchor constant:4],
-        [stack.bottomAnchor constraintEqualToAnchor:self.navPillBar.bottomAnchor constant:-4],
-    ]];
-}
-
-- (void)buildMainCard {
-    self.mainCard = [[UIView alloc] init];
-    self.mainCard.translatesAutoresizingMaskIntoConstraints = NO;
-    self.mainCard.layer.cornerRadius = [SparkTheme windowRadius];
-    self.mainCard.layer.borderWidth = 1.0;
-    self.mainCard.clipsToBounds = YES;
-    [self.view addSubview:self.mainCard];
+    [self.headerBar addSubview:closeBtn];
 
     self.contentContainer = [[UIView alloc] init];
     self.contentContainer.translatesAutoresizingMaskIntoConstraints = NO;
     [self.mainCard addSubview:self.contentContainer];
 
+    self.mainCardBottomConstraint = [self.mainCard.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-12];
+
     [NSLayoutConstraint activateConstraints:@[
-        [self.mainCard.topAnchor constraintEqualToAnchor:self.navPillBar.bottomAnchor constant:10],
+        [self.mainCard.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:12],
         [self.mainCard.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [self.mainCard.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.90],
-        [self.mainCard.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-12],
+        self.mainCardBottomConstraint,
 
-        [self.contentContainer.topAnchor constraintEqualToAnchor:self.mainCard.topAnchor],
+        [self.headerBar.topAnchor constraintEqualToAnchor:self.mainCard.topAnchor],
+        [self.headerBar.leadingAnchor constraintEqualToAnchor:self.mainCard.leadingAnchor],
+        [self.headerBar.trailingAnchor constraintEqualToAnchor:self.mainCard.trailingAnchor],
+        [self.headerBar.heightAnchor constraintEqualToConstant:44],
+
+        [self.headerHairline.leadingAnchor constraintEqualToAnchor:self.headerBar.leadingAnchor],
+        [self.headerHairline.trailingAnchor constraintEqualToAnchor:self.headerBar.trailingAnchor],
+        [self.headerHairline.bottomAnchor constraintEqualToAnchor:self.headerBar.bottomAnchor],
+        [self.headerHairline.heightAnchor constraintEqualToConstant:1],
+
+        [brandStar.leadingAnchor constraintEqualToAnchor:self.headerBar.leadingAnchor constant:14],
+        [brandStar.centerYAnchor constraintEqualToAnchor:self.headerBar.centerYAnchor],
+        [brandTitle.leadingAnchor constraintEqualToAnchor:brandStar.trailingAnchor constant:6],
+        [brandTitle.centerYAnchor constraintEqualToAnchor:self.headerBar.centerYAnchor],
+
+        [self.segTrack.centerXAnchor constraintEqualToAnchor:self.headerBar.centerXAnchor],
+        [self.segTrack.centerYAnchor constraintEqualToAnchor:self.headerBar.centerYAnchor],
+        [self.segTrack.heightAnchor constraintEqualToConstant:30],
+
+        [stack.leadingAnchor constraintEqualToAnchor:self.segTrack.leadingAnchor constant:2],
+        [stack.trailingAnchor constraintEqualToAnchor:self.segTrack.trailingAnchor constant:-2],
+        [stack.topAnchor constraintEqualToAnchor:self.segTrack.topAnchor constant:2],
+        [stack.bottomAnchor constraintEqualToAnchor:self.segTrack.bottomAnchor constant:-2],
+
+        [closeBtn.trailingAnchor constraintEqualToAnchor:self.headerBar.trailingAnchor constant:-10],
+        [closeBtn.centerYAnchor constraintEqualToAnchor:self.headerBar.centerYAnchor],
+        [closeBtn.widthAnchor constraintEqualToConstant:28],
+        [closeBtn.heightAnchor constraintEqualToConstant:28],
+
+        [self.contentContainer.topAnchor constraintEqualToAnchor:self.headerBar.bottomAnchor],
         [self.contentContainer.leadingAnchor constraintEqualToAnchor:self.mainCard.leadingAnchor],
         [self.contentContainer.trailingAnchor constraintEqualToAnchor:self.mainCard.trailingAnchor],
         [self.contentContainer.bottomAnchor constraintEqualToAnchor:self.mainCard.bottomAnchor],
@@ -181,14 +242,56 @@
 }
 
 - (void)closeTapped {
-    if (self.onClose) self.onClose();
+    [self.view endEditing:YES];
+    [UIView animateWithDuration:0.16 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
+        self.dimBackdrop.alpha = 0.0;
+        self.mainCard.alpha = 0.0;
+        self.mainCard.transform = CGAffineTransformMakeScale(0.97, 0.97);
+    } completion:^(BOOL finished) {
+        self.mainCard.transform = CGAffineTransformIdentity;
+        if (self.onClose) self.onClose();
+    }];
+}
+
+- (void)keyboardWillChange:(NSNotification *)note {
+    CGRect endFrame = [note.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    CGRect localFrame = [self.view convertRect:endFrame fromView:nil];
+    CGFloat overlap = CGRectGetMaxY(self.view.bounds) - self.view.safeAreaInsets.bottom - CGRectGetMinY(localFrame);
+    CGFloat offset = (overlap > 0) ? -(overlap + 8.0) : -12.0;
+    NSTimeInterval dur = [note.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue] ?: 0.22;
+    self.mainCardBottomConstraint.constant = offset;
+    [UIView animateWithDuration:dur delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        [self.view layoutIfNeeded];
+    } completion:nil];
+}
+
+- (void)keyboardWillHide:(NSNotification *)note {
+    NSTimeInterval dur = [note.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue] ?: 0.20;
+    self.mainCardBottomConstraint.constant = -12.0;
+    [UIView animateWithDuration:dur delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        [self.view layoutIfNeeded];
+    } completion:nil];
 }
 
 - (void)switchToTab:(SparkTabIndex)tab {
+    [self.view endEditing:YES];
     self.currentTab = tab;
     NSArray<UIView *> *tabs = @[self.homeTab, self.editorTab, self.scriptsTab, self.consoleTab, self.settingsTab];
     for (NSInteger i = 0; i < (NSInteger)tabs.count; i++) {
-        tabs[i].hidden = (i != (NSInteger)tab);
+        BOOL show = (i == (NSInteger)tab);
+        if (show) {
+            tabs[i].hidden = NO;
+            tabs[i].alpha = 0.0;
+            tabs[i].transform = CGAffineTransformMakeTranslation(0, 6);
+            [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+                tabs[i].alpha = 1.0;
+                tabs[i].transform = CGAffineTransformIdentity;
+            } completion:nil];
+        } else {
+            tabs[i].hidden = YES;
+            tabs[i].alpha = 1.0;
+            tabs[i].transform = CGAffineTransformIdentity;
+        }
     }
     if (tab == SparkTabHome) {
         [self.homeTab refreshData];
@@ -204,7 +307,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         [self.view layoutIfNeeded];
         UIButton *targetBtn = self.navButtons[(NSUInteger)tab];
-        CGRect targetFrame = [targetBtn convertRect:targetBtn.bounds toView:self.navPillBar];
+        CGRect targetFrame = [targetBtn convertRect:targetBtn.bounds toView:self.segTrack];
         [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
             self.navActivePill.frame = targetFrame;
         } completion:nil];
@@ -240,8 +343,10 @@
 
 - (void)refreshTheme {
     SparkTheme *t = [SparkTheme shared];
-    self.navPillBar.backgroundColor = [t bgPanel];
-    self.navPillBar.layer.borderColor = [t hairlineCard].CGColor;
+    self.headerBar.backgroundColor = [t bgPanel];
+    self.headerHairline.backgroundColor = [t hairlineCard];
+    self.segTrack.backgroundColor = [t bgBase];
+    self.segTrack.layer.borderColor = [t hairlineInput].CGColor;
     self.navActivePill.backgroundColor = [t bgSurface];
     self.navActivePill.layer.borderColor = [t highlightTop].CGColor;
 

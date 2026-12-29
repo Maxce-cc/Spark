@@ -118,8 +118,13 @@
     self.codeView.autocorrectionType = UITextAutocorrectionTypeNo;
     self.codeView.smartQuotesType = UITextSmartQuotesTypeNo;
     self.codeView.smartDashesType = UITextSmartDashesTypeNo;
+    self.codeView.keyboardAppearance = UIKeyboardAppearanceDark;
     self.codeView.delegate = self;
     self.codeView.textContainerInset = UIEdgeInsetsMake(12, 12, 12, 12);
+    self.codeView.inputAccessoryView = [self buildKeyboardBar];
+    self.searchField.keyboardAppearance = UIKeyboardAppearanceDark;
+    self.searchField.returnKeyType = UIReturnKeyDone;
+    [self.searchField addTarget:self action:@selector(dismissKeyboard) forControlEvents:UIControlEventEditingDidEndOnExit];
     [self.editorPanel addSubview:self.codeView];
 
     [NSLayoutConstraint activateConstraints:@[
@@ -359,6 +364,66 @@
         [b setTitleColor:[t textBright] forState:UIControlStateNormal];
     }
     [self loadActiveTab];
+}
+
+- (UIView *)buildKeyboardBar {
+    SparkTheme *t = [SparkTheme shared];
+    UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 38)];
+    bar.backgroundColor = [t bgPanel];
+
+    UIView *topLine = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 1)];
+    topLine.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    topLine.backgroundColor = [t hairlineCard];
+    [bar addSubview:topLine];
+
+    UIStackView *left = [UIStackView new];
+    left.translatesAutoresizingMaskIntoConstraints = NO;
+    left.axis = UILayoutConstraintAxisHorizontal;
+    left.spacing = 6.0;
+    [bar addSubview:left];
+
+    for (NSString *sym in @[@"Tab", @"()", @"\"\"", @"=", @"local "]) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        b.backgroundColor = [t bgSurface];
+        b.layer.cornerRadius = [SparkTheme controlRadius];
+        b.layer.borderWidth = 1.0;
+        b.layer.borderColor = [t hairlineInput].CGColor;
+        b.contentEdgeInsets = UIEdgeInsetsMake(4, 10, 4, 10);
+        b.titleLabel.font = [t monoFont:11.5];
+        [b setTitle:sym forState:UIControlStateNormal];
+        [b setTitleColor:[t textBright] forState:UIControlStateNormal];
+        [b addTarget:self action:@selector(insertSnippet:) forControlEvents:UIControlEventTouchUpInside];
+        [left addArrangedSubview:b];
+    }
+
+    UIButton *doneBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    doneBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    doneBtn.backgroundColor = [t accent];
+    doneBtn.layer.cornerRadius = [SparkTheme controlRadius];
+    doneBtn.contentEdgeInsets = UIEdgeInsetsMake(4, 12, 4, 12);
+    doneBtn.titleLabel.font = [t uiFont:11.5 weight:UIFontWeightSemibold];
+    [doneBtn setTitle:@"Done" forState:UIControlStateNormal];
+    [doneBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [doneBtn addTarget:self action:@selector(dismissKeyboard) forControlEvents:UIControlEventTouchUpInside];
+    [bar addSubview:doneBtn];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [left.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:10],
+        [left.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [doneBtn.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-10],
+        [doneBtn.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+    ]];
+    return bar;
+}
+
+- (void)insertSnippet:(UIButton *)sender {
+    NSString *title = [sender titleForState:UIControlStateNormal];
+    if ([title isEqualToString:@"Tab"]) title = @"    ";
+    [self.codeView insertText:title];
+}
+
+- (void)dismissKeyboard {
+    [self endEditing:YES];
 }
 
 @end
