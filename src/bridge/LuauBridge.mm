@@ -12,7 +12,6 @@
 #import <UIKit/UIKit.h>
 #import <mach-o/dyld.h>
 #include <string>
-#include "Luau/Compiler.h"
 
 static NSString *const kSparkEnvBootstrap = @R"LUAU(
 local SparkEnv = getfenv(0)
@@ -171,7 +170,8 @@ SparkEnv.toclipboard = SparkEnv.setclipboard
 
 namespace {
 bool is_valid_ptr(uintptr_t p) {
-  return p >= 0x100000000ULL && p < 0x0000800000000000ULL && (p & 0x7) == 0;
+  uintptr_t untagged = p & 0x00FFFFFFFFFFFFFFULL;
+  return untagged >= 0x100000000ULL && (untagged & 0x3) == 0;
 }
 
 uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
@@ -213,31 +213,46 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
     return res;
   }
 
-  uintptr_t job = [self findWaitingHybridScriptsJob:scheduler];
-  if (!job) {
+  uintptr_t jobStart = *reinterpret_cast<uintptr_t *>(scheduler + off.scheduler_job_start);
+  uintptr_t jobEnd = *reinterpret_cast<uintptr_t *>(scheduler + off.scheduler_job_end);
+  if (!jobStart || jobEnd <= jobStart) {
+    res.success = NO;
+    res.diagnostic = @"TaskScheduler jobs empty";
+    return res;
+  }
+
+  uintptr_t decodedState = 0;
+  NSUInteger whjsCount = 0;
+  for (uintptr_t it = jobStart; it < jobEnd; it += 16) {
+    uintptr_t job = *reinterpret_cast<uintptr_t *>(it);
+    if (!job) continue;
+    const std::string *name = reinterpret_cast<const std::string *>(job + off.scheduler_job_name);
+    if (!name || name->find("WaitingHybridScriptsJob") == std::string::npos) continue;
+    whjsCount++;
+
+    uintptr_t sc = *reinterpret_cast<uintptr_t *>(job + *off.job_script_context_offset);
+    if (!sc) continue;
+
+    for (uintptr_t idx = 0; idx < 6; ++idx) {
+      uintptr_t cand = decode_lua_state(sc, *off.script_context_lua_state_offset + idx * 0x320);
+      if (cand) {
+        decodedState = cand;
+        break;
+      }
+    }
+    if (decodedState) break;
+  }
+
+  if (whjsCount == 0) {
     res.success = NO;
     res.diagnostic = @"WaitingHybridScriptsJob not found";
     return res;
   }
 
-  uintptr_t scriptContext =
-      *reinterpret_cast<uintptr_t *>(job + *off.job_script_context_offset);
-  if (!scriptContext) {
-    res.success = NO;
-    res.diagnostic = @"ScriptContext is null";
-    return res;
-  }
-
-  uintptr_t decodedState =
-      decode_lua_state(scriptContext, *off.script_context_lua_state_offset);
-  if (!decodedState) {
-    decodedState = decode_lua_state(scriptContext,
-                                    *off.script_context_lua_state_offset + 0x320);
-  }
   void *globalState = reinterpret_cast<void *>(decodedState);
   if (!globalState) {
     res.success = NO;
-    res.diagnostic = @"Global lua_State is null (join a game first)";
+    res.diagnostic = [NSString stringWithFormat:@"Global lua_State null (jobs=%lu)", (unsigned long)whjsCount];
     return res;
   }
 
@@ -277,13 +292,13 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
         0xFFFFFFFFFFFFFFFFULL;
   }
 
-    spark::env::register_spark_env(thread, self.aslrSlide);
+  spark::env::register_spark_env(thread, self.aslrSlide);
 
-    Luau::CompileOptions opts;
-    opts.optimizationLevel = 1;
-    opts.debugLevel = 1;
-    std::string src = [source UTF8String];
-    std::string bytecode = Luau::compile(src, opts);
+  Luau::CompileOptions opts;
+  opts.optimizationLevel = 1;
+  opts.debugLevel = 1;
+  std::string src = [source UTF8String];
+  std::string bytecode = Luau::compile(src, opts);
 
   std::string name = chunkName ? [chunkName UTF8String] : "=Spark";
   int loadStatus =
