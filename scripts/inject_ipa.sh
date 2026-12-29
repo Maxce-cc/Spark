@@ -33,18 +33,29 @@ echo "[*] Copying Spark.dylib into Frameworks/..."
 mkdir -p "$APP_DIR/Frameworks"
 cp "$DYLIB_PATH" "$APP_DIR/Frameworks/Spark.dylib"
 
-echo "[*] Building insert_dylib if needed..."
-if ! command -v insert_dylib >/dev/null 2>&1; then
-  git clone --depth 1 https://github.com/tyilo/insert_dylib.git "$WORK_DIR/insert_dylib"
-  cc -O2 "$WORK_DIR/insert_dylib/insert_dylib/main.c" -o "$WORK_DIR/insert_dylib_bin"
-  INSERT_BIN="$WORK_DIR/insert_dylib_bin"
-else
-  INSERT_BIN="$(command -v insert_dylib)"
-fi
-
 echo "[*] Injecting LC_LOAD_DYLIB into $BIN_NAME..."
-"$INSERT_BIN" --strip-codesig --all-yes "@executable_path/Frameworks/Spark.dylib" "$BIN_PATH" "$BIN_PATH.patched"
-mv "$BIN_PATH.patched" "$BIN_PATH"
+if [ "$(uname -s)" = "Darwin" ]; then
+  if ! command -v insert_dylib >/dev/null 2>&1; then
+    git clone --depth 1 https://github.com/tyilo/insert_dylib.git "$WORK_DIR/insert_dylib"
+    cc -O2 "$WORK_DIR/insert_dylib/insert_dylib/main.c" -o "$WORK_DIR/insert_dylib_bin"
+    INSERT_BIN="$WORK_DIR/insert_dylib_bin"
+  else
+    INSERT_BIN="$(command -v insert_dylib)"
+  fi
+  "$INSERT_BIN" --strip-codesig --all-yes "@executable_path/Frameworks/Spark.dylib" "$BIN_PATH" "$BIN_PATH.patched"
+  mv "$BIN_PATH.patched" "$BIN_PATH"
+else
+  python3 -c "import lief" >/dev/null 2>&1 || python3 -m pip install --break-system-packages -q lief
+  python3 - "$BIN_PATH" <<'PYEOF'
+import sys, lief
+p = sys.argv[1]
+fat = lief.MachO.parse(p)
+b = fat.at(0) if hasattr(fat, "at") else fat
+b.remove_signature()
+b.add_library("@executable_path/Frameworks/Spark.dylib")
+b.write(p)
+PYEOF
+fi
 chmod +x "$BIN_PATH"
 
 echo "[*] Updating CFBundleDisplayName -> Spark..."
