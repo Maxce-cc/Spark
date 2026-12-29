@@ -1,16 +1,16 @@
 #import "LuauBridge.h"
+#import "SparkConsole.h"
+#import "SparkDrawingOverlay.h"
+#import "SparkEnv.h"
+#import "SparkFS.h"
+#import "SparkLuauStructs.h"
+#import "SparkNetworkBridge.h"
 #import "SparkOffsets.h"
 #import "SparkPatterns.h"
-#import "SparkLuauStructs.h"
-#import "SparkConsole.h"
-#import "SparkFS.h"
-#import "SparkDrawingOverlay.h"
-#import "SparkNetworkBridge.h"
-#import <mach-o/dyld.h>
 #import <UIKit/UIKit.h>
+#import <mach-o/dyld.h>
 #include <string>
 #include "Luau/Compiler.h"
-#include "Luau/BytecodeBuilder.h"
 
 static NSString *const kSparkEnvBootstrap = @R"LUAU(
 local SparkEnv = getfenv(0)
@@ -29,21 +29,21 @@ SparkEnv.toclipboard = SparkEnv.setclipboard
 )LUAU";
 
 @interface LuauBridge ()
-@property (nonatomic, assign, readwrite) SparkBridgeState state;
-@property (nonatomic, copy, readwrite) NSString *statusText;
-@property (nonatomic, strong, readwrite) NSDate *sessionStartDate;
-@property (nonatomic, assign) uintptr_t aslrSlide;
+@property(nonatomic, assign, readwrite) SparkBridgeState state;
+@property(nonatomic, copy, readwrite) NSString *statusText;
+@property(nonatomic, strong, readwrite) NSDate *sessionStartDate;
+@property(nonatomic, assign) uintptr_t aslrSlide;
 @end
 
 @implementation LuauBridge
 
 + (instancetype)shared {
-    static LuauBridge *instance;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        instance = [[LuauBridge alloc] init];
-    });
-    return instance;
+  static LuauBridge *instance;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    instance = [[LuauBridge alloc] init];
+  });
+  return instance;
 }
 
 - (instancetype)init {
@@ -58,99 +58,115 @@ SparkEnv.toclipboard = SparkEnv.setclipboard
 }
 
 - (uintptr_t)findWaitingHybridScriptsJob:(uintptr_t)scheduler {
-    const auto& off = spark::offsets::current();
-    uintptr_t jobStart = *reinterpret_cast<uintptr_t *>(scheduler + off.scheduler_job_start);
-    uintptr_t jobEnd = *reinterpret_cast<uintptr_t *>(scheduler + off.scheduler_job_end);
-    if (!jobStart || jobEnd <= jobStart) return 0;
-
-    // std::vector<std::shared_ptr<Job>> -> 16 bytes per entry (ptr + control block)
-    for (uintptr_t it = jobStart; it < jobEnd; it += 16) {
-        uintptr_t job = *reinterpret_cast<uintptr_t *>(it);
-        if (!job) continue;
-        const std::string *name = reinterpret_cast<const std::string *>(job + off.scheduler_job_name);
-        if (name && name->find("WaitingHybridScriptsJob") != std::string::npos) {
-            return job;
-        }
-    }
+  const auto &off = spark::offsets::current();
+  uintptr_t jobStart =
+      *reinterpret_cast<uintptr_t *>(scheduler + off.scheduler_job_start);
+  uintptr_t jobEnd =
+      *reinterpret_cast<uintptr_t *>(scheduler + off.scheduler_job_end);
+  if (!jobStart || jobEnd <= jobStart)
     return 0;
+
+  // std::vector<std::shared_ptr<Job>> -> 16 bytes per entry (ptr + control
+  // block)
+  for (uintptr_t it = jobStart; it < jobEnd; it += 16) {
+    uintptr_t job = *reinterpret_cast<uintptr_t *>(it);
+    if (!job)
+      continue;
+    const std::string *name =
+        reinterpret_cast<const std::string *>(job + off.scheduler_job_name);
+    if (name && name->find("WaitingHybridScriptsJob") != std::string::npos) {
+      return job;
+    }
+  }
+  return 0;
 }
 
 - (void)scanPatternsOnMainImage {
-    using namespace spark::patterns;
-    auto& off = spark::offsets::current();
+  using namespace spark::patterns;
+  auto &off = spark::offsets::current();
 
-    if (auto addr = find_in_text(sigs::TaskDefer)) {
-        off.task_defer_addr = *addr - self.aslrSlide;
-    }
-    if (auto addr = find_in_text(sigs::Print)) {
-        [[SparkConsole shared] info:[NSString stringWithFormat:@"[Spark] Pattern matched Print @ 0x%llx", (unsigned long long)(*addr - self.aslrSlide)]];
-    }
+  if (auto addr = find_in_text(sigs::TaskDefer)) {
+    off.task_defer_addr = *addr - self.aslrSlide;
+  }
+  if (auto addr = find_in_text(sigs::Print)) {
+    [[SparkConsole shared]
+        info:[NSString
+                 stringWithFormat:@"[Spark] Pattern matched Print @ 0x%llx",
+                                  (unsigned long long)(*addr -
+                                                       self.aslrSlide)]];
+  }
 
-    NSUInteger matched = 0;
-    if (off.task_defer_addr.has_value()) matched++;
-    if (find_in_text(sigs::lua_newthread).has_value()) matched++;
-    if (find_in_text(sigs::lua_setfield).has_value()) matched++;
-    if (find_in_text(sigs::lua_setreadonly).has_value()) matched++;
-    if (find_in_text(sigs::luaL_sandboxthread).has_value()) matched++;
+  NSUInteger matched = 0;
+  if (off.task_defer_addr.has_value())
+    matched++;
+  if (find_in_text(sigs::lua_newthread).has_value())
+    matched++;
+  if (find_in_text(sigs::lua_setfield).has_value())
+    matched++;
+  if (find_in_text(sigs::lua_setreadonly).has_value())
+    matched++;
+  if (find_in_text(sigs::luaL_sandboxthread).has_value())
+    matched++;
 
-    [[SparkConsole shared] info:[NSString stringWithFormat:@"[Spark] ARM64 pattern scan complete: %lu/5 core Luau sigs matched", (unsigned long)matched]];
+  [[SparkConsole shared]
+      info:[NSString stringWithFormat:@"[Spark] ARM64 pattern scan complete: "
+                                      @"%lu/5 core Luau sigs matched",
+                                      (unsigned long)matched]];
 }
 
 - (void)initializeBridge {
-    [self scanPatternsOnMainImage];
-    const auto& off = spark::offsets::current();
-    if (!off.is_ready_for_execution()) {
-        self.state = SparkBridgeStateOffsetsUnset;
-        self.statusText = @"Offsets Unset";
-        [[SparkConsole shared] warn:@"[Spark] TargetOffsets not populated for iOS VM execution (SparkOffsets.h). Struct offsets (0.751) loaded; populate iOS Mach-O TaskScheduler/luau_load/task_defer addresses."];
-        return;
+  [self scanPatternsOnMainImage];
+  const auto &off = spark::offsets::current();
+  if (!off.is_ready_for_execution()) {
+    self.state = SparkBridgeStateOffsetsUnset;
+    self.statusText = @"Offsets Unset";
+    [[SparkConsole shared]
+        warn:@"[Spark] TargetOffsets not populated for iOS VM execution "
+             @"(SparkOffsets.h). Struct offsets (0.751) loaded; populate iOS "
+             @"Mach-O TaskScheduler/luau_load/task_defer addresses."];
+    return;
+  }
+
+  self.state = SparkBridgeStateAttaching;
+  self.statusText = @"Attaching";
+
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    uintptr_t schedulerPtrAddr = self.aslrSlide + *off.task_scheduler_ptr;
+    uintptr_t scheduler = *reinterpret_cast<uintptr_t *>(schedulerPtrAddr);
+    if (!scheduler) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        self.state = SparkBridgeStateError;
+        self.statusText = @"Scheduler Null";
+        [[SparkConsole shared]
+            error:@"[Spark] TaskScheduler pointer resolved to null."];
+      });
+      return;
     }
 
-    self.state = SparkBridgeStateAttaching;
-    self.statusText = @"Attaching";
+    uintptr_t job = [self findWaitingHybridScriptsJob:scheduler];
+    if (!job) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        self.state = SparkBridgeStateError;
+        self.statusText = @"Job Not Found";
+        [[SparkConsole shared]
+            error:
+                @"[Spark] WaitingHybridScriptsJob not found in TaskScheduler."];
+      });
+      return;
+    }
 
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        uintptr_t schedulerPtrAddr = self.aslrSlide + *off.task_scheduler_ptr;
-        uintptr_t scheduler = *reinterpret_cast<uintptr_t *>(schedulerPtrAddr);
-        if (!scheduler) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                self.state = SparkBridgeStateError;
-                self.statusText = @"Scheduler Null";
-                [[SparkConsole shared] error:@"[Spark] TaskScheduler pointer resolved to null."];
-            });
-            return;
-        }
-
-        uintptr_t job = [self findWaitingHybridScriptsJob:scheduler];
-        if (!job) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-                self.state = SparkBridgeStateError;
-                self.statusText = @"Job Not Found";
-                [[SparkConsole shared] error:@"[Spark] WaitingHybridScriptsJob not found in TaskScheduler."];
-            });
-            return;
-        }
-
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self.state = SparkBridgeStateReady;
-            self.statusText = @"Ready";
-            [[SparkConsole shared] info:@"[Spark] LuauBridge attached to WaitingHybridScriptsJob. sUNC environment initialized."];
-            [self runAutoexec];
-        });
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self.state = SparkBridgeStateReady;
+      self.statusText = @"Ready";
+      [[SparkConsole shared]
+          info:@"[Spark] LuauBridge attached to WaitingHybridScriptsJob. sUNC "
+               @"environment initialized."];
+      [self runAutoexec];
     });
+  });
 }
 
 namespace {
-class SparkBytecodeEncoder final : public Luau::BytecodeEncoder {
-    void encode(uint32_t *data, size_t count) override {
-        for (size_t i = 0; i < count;) {
-            uint8_t op = static_cast<uint8_t>(data[i] & 0xFF);
-            data[i] = (data[i] & ~0xFFu) | static_cast<uint8_t>(op * 227u);
-            i += Luau::getOpLength(static_cast<LuauOpcode>(op));
-        }
-    }
-};
-
 uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
     uintptr_t ptrAddr = scriptContext + offset;
     uint32_t key = static_cast<uint32_t>(ptrAddr);
@@ -160,13 +176,14 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
 }
 } // namespace
 
-- (SparkExecutionResult *)executeScript:(NSString *)source chunkName:(NSString *)chunkName {
-    SparkExecutionResult *res = [SparkExecutionResult new];
-    if (!source || source.length == 0) {
-        res.success = NO;
-        res.diagnostic = @"Empty script";
-        return res;
-    }
+- (SparkExecutionResult *)executeScript:(NSString *)source
+                              chunkName:(NSString *)chunkName {
+  SparkExecutionResult *res = [SparkExecutionResult new];
+  if (!source || source.length == 0) {
+    res.success = NO;
+    res.diagnostic = @"Empty script";
+    return res;
+  }
 
     const auto& off = spark::offsets::current();
     if (!off.is_ready_for_execution() || !off.task_scheduler_ptr.has_value()) {
@@ -207,8 +224,9 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
     using NewThreadFn = void *(*)(void *L);
     using SandboxThreadFn = void (*)(void *L);
     using SetTopFn = void (*)(void *L, int idx);
-    using LuauLoadFn = int (*)(void *L, const char *chunkname, const char *data, size_t size, int env);
-    using TaskDeferFn = int (*)(void *L);
+  using LuauLoadFn = int (*)(void *L, const char *chunkname, const char *data,
+                             size_t size, int env);
+  using TaskDeferFn = int (*)(void *L);
 
     auto luaNewThread = reinterpret_cast<NewThreadFn>(self.aslrSlide + *off.lua_newthread_addr);
     auto luaSandboxThread = reinterpret_cast<SandboxThreadFn>(self.aslrSlide + *off.lua_sandboxthread_addr);
@@ -231,12 +249,13 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
         *reinterpret_cast<uint64_t *>(extraSpace + *off.extraspace_capabilities_offset) = 0xFFFFFFFFFFFFFFFFULL;
     }
 
+    spark::env::register_spark_env(thread, self.aslrSlide);
+
     Luau::CompileOptions opts;
     opts.optimizationLevel = 1;
     opts.debugLevel = 1;
-    SparkBytecodeEncoder encoder;
     std::string src = [source UTF8String];
-    std::string bytecode = Luau::compile(src, opts, {}, &encoder);
+    std::string bytecode = Luau::compile(src, opts);
 
     std::string name = chunkName ? [chunkName UTF8String] : "=Spark";
     int loadStatus = luauLoad(thread, name.c_str(), bytecode.data(), bytecode.size(), 0);
@@ -258,13 +277,15 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
 }
 
 - (void)runAutoexec {
-    NSArray<NSString *> *paths = [[SparkFS shared] autoexecFilePaths];
-    for (NSString *path in paths) {
-        NSString *code = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-        if (code.length) {
-            [self executeScript:code chunkName:[path lastPathComponent]];
-        }
+  NSArray<NSString *> *paths = [[SparkFS shared] autoexecFilePaths];
+  for (NSString *path in paths) {
+    NSString *code = [NSString stringWithContentsOfFile:path
+                                               encoding:NSUTF8StringEncoding
+                                                  error:nil];
+    if (code.length) {
+      [self executeScript:code chunkName:[path lastPathComponent]];
     }
+  }
 }
 
 @end

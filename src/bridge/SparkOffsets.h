@@ -27,7 +27,18 @@ struct TargetOffsets {
     std::optional<uintptr_t> task_defer_addr = 0x24b03bc;
     std::optional<uintptr_t> lua_newthread_addr = 0x20bcb38;
     std::optional<uintptr_t> lua_sandboxthread_addr = 0x2517c98;
+    std::optional<uintptr_t> lua_gettop_addr = 0x20bcc44;
     std::optional<uintptr_t> lua_settop_addr = 0x20bcc58;
+    std::optional<uintptr_t> lua_pushvalue_addr = 0x20bd028;
+    std::optional<uintptr_t> lua_type_addr = 0x20bd108;
+    std::optional<uintptr_t> lua_pushnil_addr = 0x20be008;
+    std::optional<uintptr_t> lua_pushlstring_addr = 0x20be28c;
+    std::optional<uintptr_t> lua_pushstring_addr = 0x20be358;
+    std::optional<uintptr_t> lua_pushcclosurek_addr = 0x20be480;
+    std::optional<uintptr_t> lua_getfield_addr = 0x20bec20;
+    std::optional<uintptr_t> lua_createtable_addr = 0x20bed24;
+    std::optional<uintptr_t> lua_setreadonly_addr = 0x20bedf0;
+    std::optional<uintptr_t> lua_setfield_addr = 0x20bf224;
     std::optional<uintptr_t> extraspace_identity_offset = 0x30;
     std::optional<uintptr_t> extraspace_capabilities_offset = 0x80;
 
