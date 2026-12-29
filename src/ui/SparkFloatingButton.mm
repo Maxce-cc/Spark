@@ -1,10 +1,11 @@
 #import "SparkFloatingButton.h"
 #import "SparkTheme.h"
+#import "SparkIconData.h"
 #import "LuauBridge.h"
 
 @interface SparkFloatingButton ()
 @property (nonatomic, strong) UIView *statusDot;
-@property (nonatomic, strong) UILabel *glyphLabel;
+@property (nonatomic, strong) UIImageView *iconView;
 @end
 
 @implementation SparkFloatingButton
@@ -19,12 +20,14 @@
         self.layer.shadowRadius = 8.0;
         self.layer.shadowOffset = CGSizeMake(0, 3);
 
-        _glyphLabel = [[UILabel alloc] initWithFrame:self.bounds];
-        _glyphLabel.text = @"✦";
-        _glyphLabel.textAlignment = NSTextAlignmentCenter;
-        _glyphLabel.font = [[SparkTheme shared] uiFont:19 weight:UIFontWeightSemibold];
-        _glyphLabel.userInteractionEnabled = NO;
-        [self addSubview:_glyphLabel];
+        _iconView = [[UIImageView alloc] initWithFrame:self.bounds];
+        NSData *pngData = [NSData dataWithBytesNoCopy:(void *)kSparkIconPng length:kSparkIconPngSize freeWhenDone:NO];
+        _iconView.image = [UIImage imageWithData:pngData];
+        _iconView.contentMode = UIViewContentModeScaleAspectFill;
+        _iconView.layer.cornerRadius = 22.0;
+        _iconView.clipsToBounds = YES;
+        _iconView.userInteractionEnabled = NO;
+        [self addSubview:_iconView];
 
         _statusDot = [[UIView alloc] initWithFrame:CGRectMake(31, 31, 9, 9)];
         _statusDot.layer.cornerRadius = 4.5;
@@ -56,7 +59,6 @@
     SparkTheme *t = [SparkTheme shared];
     self.backgroundColor = [t bgPanel];
     self.layer.borderColor = [t hairlineHover].CGColor;
-    self.glyphLabel.textColor = [t accent];
     self.statusDot.layer.borderColor = [t bgPanel].CGColor;
 
     SparkBridgeState st = [LuauBridge shared].state;

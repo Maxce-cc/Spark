@@ -1,4 +1,6 @@
 #import "LuauBridge.h"
+#include "Luau/BytecodeBuilder.h"
+#include "Luau/Compiler.h"
 #import "SparkConsole.h"
 #import "SparkDrawingOverlay.h"
 #import "SparkEnv.h"
@@ -47,14 +49,15 @@ SparkEnv.toclipboard = SparkEnv.setclipboard
 }
 
 - (instancetype)init {
-    self = [super init];
-    if (self) {
-        _sessionStartDate = [NSDate date];
-        _state = SparkBridgeStateOffsetsUnset;
-        _statusText = @"Offsets Unset";
-        _aslrSlide = (uintptr_t)_dyld_get_image_vmaddr_slide(spark::patterns::find_roblox_image_index());
-    }
-    return self;
+  self = [super init];
+  if (self) {
+    _sessionStartDate = [NSDate date];
+    _state = SparkBridgeStateOffsetsUnset;
+    _statusText = @"Offsets Unset";
+    _aslrSlide = (uintptr_t)_dyld_get_image_vmaddr_slide(
+        spark::patterns::find_roblox_image_index());
+  }
+  return self;
 }
 
 - (uintptr_t)findWaitingHybridScriptsJob:(uintptr_t)scheduler {
@@ -167,12 +170,19 @@ SparkEnv.toclipboard = SparkEnv.setclipboard
 }
 
 namespace {
+bool is_valid_ptr(uintptr_t p) {
+  return p >= 0x100000000ULL && p < 0x0000800000000000ULL && (p & 0x7) == 0;
+}
+
 uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
-    uintptr_t ptrAddr = scriptContext + offset;
-    uint32_t key = static_cast<uint32_t>(ptrAddr);
-    uint32_t lo = *reinterpret_cast<const uint32_t *>(ptrAddr) ^ key;
-    uint32_t hi = *reinterpret_cast<const uint32_t *>(ptrAddr + 4) ^ key;
-    return (static_cast<uintptr_t>(hi) << 32) | lo;
+  uintptr_t ptrAddr = scriptContext + offset;
+  uint64_t raw = *reinterpret_cast<const uint64_t *>(ptrAddr);
+  if (raw == 0) return 0;
+  uint32_t key = static_cast<uint32_t>(ptrAddr);
+  uint32_t lo = static_cast<uint32_t>(raw & 0xFFFFFFFFULL) ^ key;
+  uint32_t hi = static_cast<uint32_t>(raw >> 32) ^ key;
+  uintptr_t decoded = (static_cast<uintptr_t>(hi) << 32) | lo;
+  return is_valid_ptr(decoded) ? decoded : 0;
 }
 } // namespace
 
@@ -185,69 +195,87 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
     return res;
   }
 
-    const auto& off = spark::offsets::current();
-    if (!off.is_ready_for_execution() || !off.task_scheduler_ptr.has_value()) {
-        res.success = NO;
-        res.diagnostic = @"iOS VM offsets unset in SparkOffsets.h";
-        [[SparkConsole shared] error:[NSString stringWithFormat:@"[Spark] Cannot execute '%@': %@", chunkName ?: @"main", res.diagnostic]];
-        return res;
-    }
+  const auto &off = spark::offsets::current();
+  if (!off.is_ready_for_execution() || !off.task_scheduler_ptr.has_value()) {
+    res.success = NO;
+    res.diagnostic = @"iOS VM offsets unset in SparkOffsets.h";
+    [[SparkConsole shared]
+        error:[NSString stringWithFormat:@"[Spark] Cannot execute '%@': %@",
+                                         chunkName ?: @"main", res.diagnostic]];
+    return res;
+  }
 
-    uintptr_t scheduler = *reinterpret_cast<uintptr_t *>(self.aslrSlide + *off.task_scheduler_ptr);
-    if (!scheduler) {
-        res.success = NO;
-        res.diagnostic = @"TaskScheduler is null";
-        return res;
-    }
+  uintptr_t scheduler =
+      *reinterpret_cast<uintptr_t *>(self.aslrSlide + *off.task_scheduler_ptr);
+  if (!scheduler) {
+    res.success = NO;
+    res.diagnostic = @"TaskScheduler is null";
+    return res;
+  }
 
-    uintptr_t job = [self findWaitingHybridScriptsJob:scheduler];
-    if (!job) {
-        res.success = NO;
-        res.diagnostic = @"WaitingHybridScriptsJob not found";
-        return res;
-    }
+  uintptr_t job = [self findWaitingHybridScriptsJob:scheduler];
+  if (!job) {
+    res.success = NO;
+    res.diagnostic = @"WaitingHybridScriptsJob not found";
+    return res;
+  }
 
-    uintptr_t scriptContext = *reinterpret_cast<uintptr_t *>(job + *off.job_script_context_offset);
-    if (!scriptContext) {
-        res.success = NO;
-        res.diagnostic = @"ScriptContext is null";
-        return res;
-    }
+  uintptr_t scriptContext =
+      *reinterpret_cast<uintptr_t *>(job + *off.job_script_context_offset);
+  if (!scriptContext) {
+    res.success = NO;
+    res.diagnostic = @"ScriptContext is null";
+    return res;
+  }
 
-    void *globalState = reinterpret_cast<void *>(decode_lua_state(scriptContext, *off.script_context_lua_state_offset));
-    if (!globalState) {
-        res.success = NO;
-        res.diagnostic = @"Global lua_State is null";
-        return res;
-    }
+  uintptr_t decodedState =
+      decode_lua_state(scriptContext, *off.script_context_lua_state_offset);
+  if (!decodedState) {
+    decodedState = decode_lua_state(scriptContext,
+                                    *off.script_context_lua_state_offset + 0x320);
+  }
+  void *globalState = reinterpret_cast<void *>(decodedState);
+  if (!globalState) {
+    res.success = NO;
+    res.diagnostic = @"Global lua_State is null (join a game first)";
+    return res;
+  }
 
-    using NewThreadFn = void *(*)(void *L);
-    using SandboxThreadFn = void (*)(void *L);
-    using SetTopFn = void (*)(void *L, int idx);
+  using NewThreadFn = void *(*)(void *L);
+  using SandboxThreadFn = void (*)(void *L);
+  using SetTopFn = void (*)(void *L, int idx);
   using LuauLoadFn = int (*)(void *L, const char *chunkname, const char *data,
                              size_t size, int env);
   using TaskDeferFn = int (*)(void *L);
 
-    auto luaNewThread = reinterpret_cast<NewThreadFn>(self.aslrSlide + *off.lua_newthread_addr);
-    auto luaSandboxThread = reinterpret_cast<SandboxThreadFn>(self.aslrSlide + *off.lua_sandboxthread_addr);
-    auto luaSetTop = reinterpret_cast<SetTopFn>(self.aslrSlide + *off.lua_settop_addr);
-    auto luauLoad = reinterpret_cast<LuauLoadFn>(self.aslrSlide + *off.luau_load_addr);
-    auto taskDefer = reinterpret_cast<TaskDeferFn>(self.aslrSlide + *off.task_defer_addr);
+  auto luaNewThread =
+      reinterpret_cast<NewThreadFn>(self.aslrSlide + *off.lua_newthread_addr);
+  auto luaSandboxThread = reinterpret_cast<SandboxThreadFn>(
+      self.aslrSlide + *off.lua_sandboxthread_addr);
+  auto luaSetTop =
+      reinterpret_cast<SetTopFn>(self.aslrSlide + *off.lua_settop_addr);
+  auto luauLoad =
+      reinterpret_cast<LuauLoadFn>(self.aslrSlide + *off.luau_load_addr);
+  auto taskDefer =
+      reinterpret_cast<TaskDeferFn>(self.aslrSlide + *off.task_defer_addr);
 
-    void *thread = luaNewThread(globalState);
-    if (!thread) {
-        res.success = NO;
-        res.diagnostic = @"lua_newthread returned null";
-        return res;
-    }
+  void *thread = luaNewThread(globalState);
+  if (!thread) {
+    res.success = NO;
+    res.diagnostic = @"lua_newthread returned null";
+    return res;
+  }
 
-    luaSandboxThread(thread);
+  luaSandboxThread(thread);
 
-    // Elevate capabilities on L->userdata (ExtraSpace* at L + 0x10)
-    uintptr_t extraSpace = *reinterpret_cast<uintptr_t *>(reinterpret_cast<uintptr_t>(thread) + 0x10);
-    if (extraSpace && off.extraspace_capabilities_offset.has_value()) {
-        *reinterpret_cast<uint64_t *>(extraSpace + *off.extraspace_capabilities_offset) = 0xFFFFFFFFFFFFFFFFULL;
-    }
+  // Elevate capabilities on L->userdata (ExtraSpace* at L + 0x10)
+  uintptr_t extraSpace = *reinterpret_cast<uintptr_t *>(
+      reinterpret_cast<uintptr_t>(thread) + 0x10);
+  if (extraSpace && off.extraspace_capabilities_offset.has_value()) {
+    *reinterpret_cast<uint64_t *>(extraSpace +
+                                  *off.extraspace_capabilities_offset) =
+        0xFFFFFFFFFFFFFFFFULL;
+  }
 
     spark::env::register_spark_env(thread, self.aslrSlide);
 
@@ -257,23 +285,29 @@ uintptr_t decode_lua_state(uintptr_t scriptContext, uintptr_t offset) {
     std::string src = [source UTF8String];
     std::string bytecode = Luau::compile(src, opts);
 
-    std::string name = chunkName ? [chunkName UTF8String] : "=Spark";
-    int loadStatus = luauLoad(thread, name.c_str(), bytecode.data(), bytecode.size(), 0);
-    if (loadStatus != 0) {
-        luaSetTop(globalState, -2);
-        res.success = NO;
-        res.diagnostic = [NSString stringWithFormat:@"luau_load failed (%d)", loadStatus];
-        [[SparkConsole shared] error:[NSString stringWithFormat:@"[Spark] %@", res.diagnostic]];
-        return res;
-    }
-
-    taskDefer(thread);
+  std::string name = chunkName ? [chunkName UTF8String] : "=Spark";
+  int loadStatus =
+      luauLoad(thread, name.c_str(), bytecode.data(), bytecode.size(), 0);
+  if (loadStatus != 0) {
     luaSetTop(globalState, -2);
-
-    [[SparkConsole shared] info:[NSString stringWithFormat:@"[Spark] Executed '%@' (%lu bytes)", chunkName ?: @"main", (unsigned long)source.length]];
-    res.success = YES;
-    res.diagnostic = @"Executed";
+    res.success = NO;
+    res.diagnostic =
+        [NSString stringWithFormat:@"luau_load failed (%d)", loadStatus];
+    [[SparkConsole shared]
+        error:[NSString stringWithFormat:@"[Spark] %@", res.diagnostic]];
     return res;
+  }
+
+  taskDefer(thread);
+  luaSetTop(globalState, -2);
+
+  [[SparkConsole shared]
+      info:[NSString stringWithFormat:@"[Spark] Executed '%@' (%lu bytes)",
+                                      chunkName ?: @"main",
+                                      (unsigned long)source.length]];
+  res.success = YES;
+  res.diagnostic = @"Executed";
+  return res;
 }
 
 - (void)runAutoexec {

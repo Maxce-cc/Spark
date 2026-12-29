@@ -58,7 +58,14 @@ PYEOF
 fi
 chmod +x "$BIN_PATH"
 
-echo "[*] Updating CFBundleDisplayName -> Spark..."
+echo "[*] Updating CFBundleDisplayName -> Spark & AppIcon..."
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ICON_SRC="$SCRIPT_DIR/../assets/spark_icon.png"
+if [ -f "$ICON_SRC" ]; then
+  cp "$ICON_SRC" "$APP_DIR/AppIcon60x60@2x.png"
+  cp "$ICON_SRC" "$APP_DIR/AppIcon60x60@3x.png"
+  cp "$ICON_SRC" "$APP_DIR/AppIcon76x76@2x~ipad.png"
+fi
 if [ -x /usr/libexec/PlistBuddy ]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Spark" "$APP_DIR/Info.plist" || \
     /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Spark" "$APP_DIR/Info.plist"
@@ -68,6 +75,8 @@ import plistlib
 p = '$APP_DIR/Info.plist'
 d = plistlib.load(open(p, 'rb'))
 d['CFBundleDisplayName'] = 'Spark'
+d['CFBundleIcons'] = {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60'], 'UIPrerenderedIcon': True}}
+d['CFBundleIcons~ipad'] = {'CFBundlePrimaryIcon': {'CFBundleIconFiles': ['AppIcon60x60', 'AppIcon76x76'], 'UIPrerenderedIcon': True}}
 plistlib.dump(d, open(p, 'wb'))
 "
 fi

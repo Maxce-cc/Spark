@@ -1,5 +1,6 @@
 #import "SparkOverlayVC.h"
 #import "SparkTheme.h"
+#import "SparkIconData.h"
 #import "LuauBridge.h"
 #import "SparkFS.h"
 
@@ -78,12 +79,14 @@
     self.headerHairline.translatesAutoresizingMaskIntoConstraints = NO;
     [self.headerBar addSubview:self.headerHairline];
 
-    UILabel *brandStar = [[UILabel alloc] init];
-    brandStar.translatesAutoresizingMaskIntoConstraints = NO;
-    brandStar.text = @"✦";
-    brandStar.font = [[SparkTheme shared] uiFont:14.0 weight:UIFontWeightBold];
-    brandStar.textColor = [[SparkTheme shared] accent];
-    [self.headerBar addSubview:brandStar];
+    UIImageView *brandIcon = [[UIImageView alloc] init];
+    brandIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    NSData *iconData = [NSData dataWithBytesNoCopy:(void *)kSparkIconPng length:kSparkIconPngSize freeWhenDone:NO];
+    brandIcon.image = [UIImage imageWithData:iconData];
+    brandIcon.contentMode = UIViewContentModeScaleAspectFill;
+    brandIcon.layer.cornerRadius = 5.0;
+    brandIcon.clipsToBounds = YES;
+    [self.headerBar addSubview:brandIcon];
 
     UILabel *brandTitle = [[UILabel alloc] init];
     brandTitle.translatesAutoresizingMaskIntoConstraints = NO;
@@ -165,9 +168,11 @@
         [self.headerHairline.bottomAnchor constraintEqualToAnchor:self.headerBar.bottomAnchor],
         [self.headerHairline.heightAnchor constraintEqualToConstant:1],
 
-        [brandStar.leadingAnchor constraintEqualToAnchor:self.headerBar.leadingAnchor constant:14],
-        [brandStar.centerYAnchor constraintEqualToAnchor:self.headerBar.centerYAnchor],
-        [brandTitle.leadingAnchor constraintEqualToAnchor:brandStar.trailingAnchor constant:6],
+        [brandIcon.leadingAnchor constraintEqualToAnchor:self.headerBar.leadingAnchor constant:12],
+        [brandIcon.centerYAnchor constraintEqualToAnchor:self.headerBar.centerYAnchor],
+        [brandIcon.widthAnchor constraintEqualToConstant:20],
+        [brandIcon.heightAnchor constraintEqualToConstant:20],
+        [brandTitle.leadingAnchor constraintEqualToAnchor:brandIcon.trailingAnchor constant:7],
         [brandTitle.centerYAnchor constraintEqualToAnchor:self.headerBar.centerYAnchor],
 
         [self.segTrack.centerXAnchor constraintEqualToAnchor:self.headerBar.centerXAnchor],

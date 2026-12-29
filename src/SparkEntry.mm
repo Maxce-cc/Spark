@@ -76,7 +76,15 @@
 - (void)toggleMenu {
     if (self.menuWindow && !self.menuWindow.hidden) {
         self.menuWindow.hidden = YES;
-        self.floatingBtn.hidden = NO;
+        if (self.floatingBtn) {
+            if (!self.floatingBtn.superview) {
+                [self attachFloatingButton];
+            }
+            self.floatingBtn.hidden = NO;
+            self.floatingBtn.alpha = 1.0;
+            [self.floatingBtn.superview bringSubviewToFront:self.floatingBtn];
+            [self.floatingBtn.window makeKeyAndVisible];
+        }
         return;
     }
 
